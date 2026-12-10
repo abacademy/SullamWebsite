@@ -106,8 +106,9 @@ function ProgressLeaderboardPageContent() {
     const [showEdit, setShowEdit] = useState(false);
 
     const [dock, setDockState] = useState<SummaryDock>(() => {
-        const v = readStored<SummaryDock>(DOCK_KEY, 'right');
-        return v === 'bottom' ? 'bottom' : 'right';
+        // Along the bottom unless this browser chose the right side before.
+        const v = readStored<SummaryDock>(DOCK_KEY, 'bottom');
+        return v === 'right' ? 'right' : 'bottom';
     });
     const [sizes, setSizes] = useState<Record<SummaryDock, number>>(
         () => ({ ...DEFAULT_SIZE, ...readStored(SIZE_KEY, DEFAULT_SIZE) }),
