@@ -6,6 +6,7 @@ import {
     formatOpenFor, getStaleLevel, COLUMN_THEME, formatSulamLength,
 } from '../../utils/progressLeaderboard';
 import FinishMarks from './FinishMarks';
+import { useClock } from '../../utils/clock';
 
 const MotionBox = motion(Box);
 
@@ -23,16 +24,28 @@ const STALE_STYLES: Record<StaleLevel, { bg: string; ring: string; timer: string
 type Props = {
     card: SullamCardData;
     column: ColumnKey;
-    now: number;
+    /** When the session ends: timers and colours freeze there. Null if unknown. */
+    endMs: number | null;
 };
 
-export default function SullamCard({ card, column, now }: Props) {
-    const level = getStaleLevel(card, now, column);
+const boardTime = (now: number, endMs: number | null) => (endMs == null ? now : Math.min(now, endMs));
+
+/**
+ * Only this text re-renders each second, not the card around it: a card
+ * re-render makes framer-motion re-measure the board.
+ */
+function OpenFor({ createdAt, endMs }: { createdAt: number | null; endMs: number | null }) {
+    const text = useClock((now) => (createdAt != null ? formatOpenFor(boardTime(now, endMs) - createdAt) : '—'));
+    return <>{text}</>;
+}
+
+function SullamCard({ card, column, endMs }: Props) {
+    // Re-renders the card only when the colour actually changes.
+    const level = useClock((now) => getStaleLevel(card, boardTime(now, endMs), column));
     const style = STALE_STYLES[level];
     const { accent } = COLUMN_THEME[column];
     // The running counter itself, so a sulam at 51 reads 51 rather than 44.
     const badge = column === 'completed' ? '🏆' : (card.step ?? 0);
-    const openFor = card.createdAt != null ? formatOpenFor(now - card.createdAt) : '—';
 
     return (
         <MotionBox
@@ -95,8 +108,10 @@ export default function SullamCard({ card, column, now }: Props) {
                 sx={{ fontVariantNumeric: 'tabular-nums' }}
                 color={style.timer}
             >
-                {openFor}
+                <OpenFor createdAt={card.createdAt ?? null} endMs={endMs} />
             </Text>
         </MotionBox>
     );
 }
+
+export default React.memo(SullamCard);

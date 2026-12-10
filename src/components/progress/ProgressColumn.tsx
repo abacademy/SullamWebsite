@@ -10,10 +10,11 @@ import StudentCard from './StudentCard';
 type Props = {
     column: ColumnKey;
     cards: BoardCard[];
-    now: number;
+    /** When the session ends, for the card timers. Null if unknown. */
+    endMs: number | null;
 };
 
-export default function ProgressColumn({ column, cards, now }: Props) {
+function ProgressColumn({ column, cards, endMs }: Props) {
     const { bg, accent } = COLUMN_THEME[column];
 
     return (
@@ -86,7 +87,7 @@ export default function ProgressColumn({ column, cards, now }: Props) {
                     <AnimatePresence>
                         {cards.map((card) =>
                             card.kind === 'sullam' ? (
-                                <SullamCard key={card.key} card={card} column={column} now={now} />
+                                <SullamCard key={card.key} card={card} column={column} endMs={endMs} />
                             ) : card.kind === 'student' ? (
                                 <StudentCard key={card.key} card={card} />
                             ) : null
@@ -97,3 +98,6 @@ export default function ProgressColumn({ column, cards, now }: Props) {
         </Flex>
     );
 }
+
+// Re-renders only when its cards change, not when the page does.
+export default React.memo(ProgressColumn);

@@ -19,8 +19,19 @@ import {
     buildBoard, resolveCurrentStep, parseApiDate, countToColumn, stepToColumn,
     COLUMN_LABEL, ColumnKey, SummaryCard,
 } from '../utils/progressLeaderboard';
+import { useClock } from '../utils/clock';
 
 type StepSnapshot = Record<string, ColumnKey>;
+
+/**
+ * Time to the next data refresh. Its own component so the ticking only
+ * re-renders this text; the page re-rendering every second made the whole
+ * board re-render and stutter on slow screens.
+ */
+function RefreshCountdown({ nextRefreshAt }: { nextRefreshAt: React.MutableRefObject<number> }) {
+    const remaining = useClock((now) => Math.max(0, Math.ceil((nextRefreshAt.current - now) / 1000)));
+    return <>{`${Math.floor(remaining / 60)}:${String(remaining % 60).padStart(2, '0')}`}</>;
+}
 type QadeemSnapshot = Record<string, boolean>;
 
 const LADDER_COLUMNS = COLUMNS.filter((c) => c !== 'completed');
@@ -92,7 +103,6 @@ function ProgressLeaderboardPageContent() {
     const [leaderboard, setLeaderboard] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [failed, setFailed] = useState(false);
-    const [now, setNow] = useState(() => Date.now());
     const [banners, setBanners] = useState<Banner[]>([]);
     /** The banner whose entrance animation has finished; its hold starts then. */
     const [enteredBannerId, setEnteredBannerId] = useState<string | null>(null);
@@ -319,12 +329,6 @@ function ProgressLeaderboardPageContent() {
         };
     }, [id, fetchData]);
 
-    // One ticker drives every live timer on the board.
-    useEffect(() => {
-        const t = setInterval(() => setNow(Date.now()), 1000);
-        return () => clearInterval(t);
-    }, []);
-
     // Falling back to 0 here would date every staleness clock from 1970 and
     // paint the whole board red, so an unparseable start is treated as "now".
     const startMs = useMemo(
@@ -342,10 +346,7 @@ function ProgressLeaderboardPageContent() {
     // Once the session is over the board is a record of how it ended: card
     // timers and staleness colours freeze at the end time rather than carrying
     // on (a card going yellow to red after everyone has left).
-    const boardNow = endTime ? Math.min(now, endTime.getTime()) : now;
-
-    const refreshRemaining = Math.max(0, Math.ceil((nextRefreshAt.current - now) / 1000));
-    const refreshLabel = `${Math.floor(refreshRemaining / 60)}:${String(refreshRemaining % 60).padStart(2, '0')}`;
+    const endMs = endTime ? endTime.getTime() : null;
 
     const countdownRenderer = ({ days, hours, minutes, seconds }: any) => (
         <Text
@@ -427,7 +428,7 @@ function ProgressLeaderboardPageContent() {
                         userSelect="none"
                         sx={{ fontVariantNumeric: 'tabular-nums' }}
                     >
-                        {refreshLabel}
+                        <RefreshCountdown nextRefreshAt={nextRefreshAt} />
                     </Text>
                 </VStack>
             </Grid>
@@ -450,7 +451,7 @@ function ProgressLeaderboardPageContent() {
                     sx={{ scrollSnapType: 'x proximity' }}
                 >
                     {LADDER_COLUMNS.map((column) => (
-                        <ProgressColumn key={column} column={column} cards={board[column]} now={boardNow} />
+                        <ProgressColumn key={column} column={column} cards={board[column]} endMs={endMs} />
                     ))}
                 </Grid>
 
