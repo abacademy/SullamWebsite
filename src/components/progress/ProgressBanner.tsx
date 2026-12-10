@@ -1,6 +1,7 @@
-import React, { useMemo, useRef } from 'react';
+import React, { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
 import { Box, Text, VStack } from '@chakra-ui/react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { BANNER_HOLD_MS, MAX_BANNERS } from '../../utils/progressLeaderboard';
 
 const MotionBox = motion(Box);
 
@@ -158,3 +159,48 @@ export default function ProgressBanner({ banner, onEntered }: Props) {
         </AnimatePresence>
     );
 }
+
+export type BannerQueueHandle = {
+    /** Queue announcements; they play one at a time. */
+    push: (incoming: Omit<Banner, 'id'>[]) => void;
+};
+
+/**
+ * Owns the queue of banners so that each step of a banner (arriving, settling,
+ * leaving) re-renders only the banner. Kept in the page, every step re-rendered
+ * the whole board, which stalled the animation on slow screens.
+ */
+export const BannerQueue = forwardRef<BannerQueueHandle>(function BannerQueue(_props, ref) {
+    const [banners, setBanners] = useState<Banner[]>([]);
+    /** The banner whose entrance animation has finished; its hold starts then. */
+    const [enteredId, setEnteredId] = useState<string | null>(null);
+    const seq = useRef(0);
+
+    useImperativeHandle(ref, () => ({
+        push: (incoming) => {
+            if (!incoming.length) return;
+            const withIds = incoming.map((b) => ({ ...b, id: `b${seq.current++}` }));
+            // Banners play one at a time, so cap the queue or a burst of
+            // confirmations would keep the board covered for minutes. The one on
+            // screen is kept; the oldest waiting ones drop out first.
+            setBanners((prev) => {
+                const next = [...prev, ...withIds];
+                if (next.length <= MAX_BANNERS) return next;
+                return [next[0], ...next.slice(-(MAX_BANNERS - 1))];
+            });
+        },
+    }), []);
+
+    // Show the head of the queue until it has finished arriving plus its hold,
+    // then move on to the next.
+    const current = banners[0] ?? null;
+    useEffect(() => {
+        if (!current || enteredId !== current.id) return;
+        const t = setTimeout(() => {
+            setBanners((prev) => prev.filter((x) => x.id !== current.id));
+        }, BANNER_HOLD_MS);
+        return () => clearTimeout(t);
+    }, [current, enteredId]);
+
+    return <ProgressBanner banner={current} onEntered={setEnteredId} />;
+});

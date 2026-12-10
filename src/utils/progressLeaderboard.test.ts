@@ -1,5 +1,5 @@
 import {
-    buildBoard, formatDuration, formatOpenFor, formatSulamLength, getStaleLevel, stepToColumn, countToColumn,
+    buildBoard, reuseUnchanged, formatDuration, formatOpenFor, formatSulamLength, getStaleLevel, stepToColumn, countToColumn,
     resolveCurrentStep, parseApiDate, StudentRow, SullamCard, POINTS_PER_PAGE,
 } from './progressLeaderboard';
 
@@ -562,5 +562,34 @@ describe('Listening column', () => {
         })], START);
         expect(b['not-started']).toHaveLength(0);
         expect(b['11']).toHaveLength(1);
+    });
+});
+
+describe('reuseUnchanged', () => {
+    const rows = (step: string | null) => [
+        row({ user_id: 'u1', full_name: 'Ahmad', NewSullamProgress: [sulam({ sulam_id: 'a', current_step: step })] }),
+        row({ user_id: 'u2', full_name: 'Bilal', NewSullamProgress: [sulam({ sulam_id: 'b', current_step: '22' })] }),
+    ];
+
+    it('returns the same objects when nothing changed', () => {
+        const first = buildBoard(rows('11'), START);
+        const second = reuseUnchanged(first, buildBoard(rows('11'), START));
+        (Object.keys(first) as (keyof typeof first)[]).forEach((column) => {
+            expect(second[column]).toBe(first[column]);
+        });
+    });
+
+    it('replaces only the columns and cards that changed', () => {
+        const first = buildBoard(rows('11'), START);
+        const second = reuseUnchanged(first, buildBoard(rows('33'), START));
+        expect(second['11']).not.toBe(first['11']);
+        expect(second['11']).toHaveLength(0);
+        expect(second['33'].map((c) => c.key)).toEqual(['a:0']);
+        expect(second['22']).toBe(first['22']);
+    });
+
+    it('passes the first board through', () => {
+        const board = buildBoard(rows('11'), START);
+        expect(reuseUnchanged(null, board)).toBe(board);
     });
 });

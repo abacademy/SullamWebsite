@@ -14,7 +14,7 @@ type Props = {
  * Every per-student card. Qadeem shows X/Y page-reps (done / required today)
  * with Z range (same work counted once) under the name.
  */
-export default function StudentCard({ card }: Props) {
+function StudentCard({ card }: Props) {
     const isQadeem = card.variant === 'qadeem';
     const isCompleted = card.variant === 'completed';
 
@@ -70,3 +70,6 @@ export default function StudentCard({ card }: Props) {
         </MotionBox>
     );
 }
+
+// Skips re-rendering (and framer-motion re-measuring) when its card is unchanged.
+export default React.memo(StudentCard);

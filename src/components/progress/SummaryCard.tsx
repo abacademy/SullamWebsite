@@ -55,7 +55,7 @@ function NewTile({ tile }: { tile: SummaryTile }) {
     );
 }
 
-export default function SummaryCard({ card, width }: Props) {
+function SummaryCard({ card, width }: Props) {
     const medal = card.rank <= 3;
     // Tinted to the column the student is currently in, so the Summary reads
     // as a key to where everyone is on the board.
@@ -139,3 +139,6 @@ export default function SummaryCard({ card, width }: Props) {
         </MotionBox>
     );
 }
+
+// Skips re-rendering (and framer-motion re-measuring) when its card is unchanged.
+export default React.memo(SummaryCard);

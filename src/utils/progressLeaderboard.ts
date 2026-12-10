@@ -254,6 +254,28 @@ export type SummaryCard = {
 export type BoardCard = SullamCard | StudentCard | SummaryCard;
 export type Board = Record<ColumnKey, BoardCard[]>;
 
+/**
+ * Carry over the previous poll's card objects, and whole column arrays, where
+ * nothing about them changed. Each poll otherwise builds every card afresh, so
+ * every memoized column and card re-renders and framer-motion re-measures the
+ * whole board every 30 seconds — a visible stall on a slow screen.
+ */
+export function reuseUnchanged(prev: Board | null, next: Board): Board {
+    if (!prev) return next;
+    const out = {} as Board;
+    (Object.keys(next) as ColumnKey[]).forEach((column) => {
+        const before = prev[column] || [];
+        const byKey = new Map(before.map((card) => [card.key, card]));
+        const cards = next[column].map((card) => {
+            const old = byKey.get(card.key);
+            return old && JSON.stringify(old) === JSON.stringify(card) ? old : card;
+        });
+        const same = cards.length === before.length && cards.every((card, i) => card === before[i]);
+        out[column] = same ? before : cards;
+    });
+    return out;
+}
+
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------

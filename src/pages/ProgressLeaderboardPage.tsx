@@ -11,12 +11,12 @@ import { UserContext } from '../utils/UserContext';
 import LeaderboardModal from '../components/LeaderboardModal';
 import AuthGuard from '../components/AuthGuard';
 import ProgressColumn from '../components/progress/ProgressColumn';
-import ProgressBanner, { Banner } from '../components/progress/ProgressBanner';
+import { Banner, BannerQueue, BannerQueueHandle } from '../components/progress/ProgressBanner';
 import SummaryPanel, { SummaryDock } from '../components/progress/SummaryPanel';
 import { BASE_URL } from '../constants/ApiConfig';
 import {
-    StudentRow, COLUMNS, REFRESH_INTERVAL, BANNER_HOLD_MS, MAX_BANNERS,
-    buildBoard, resolveCurrentStep, parseApiDate, countToColumn, stepToColumn,
+    StudentRow, COLUMNS, REFRESH_INTERVAL, Board,
+    buildBoard, reuseUnchanged, resolveCurrentStep, parseApiDate, countToColumn, stepToColumn,
     COLUMN_LABEL, ColumnKey, SummaryCard,
 } from '../utils/progressLeaderboard';
 import { useClock } from '../utils/clock';
@@ -103,9 +103,6 @@ function ProgressLeaderboardPageContent() {
     const [leaderboard, setLeaderboard] = useState<any>(null);
     const [loading, setLoading] = useState(true);
     const [failed, setFailed] = useState(false);
-    const [banners, setBanners] = useState<Banner[]>([]);
-    /** The banner whose entrance animation has finished; its hold starts then. */
-    const [enteredBannerId, setEnteredBannerId] = useState<string | null>(null);
     const [showEdit, setShowEdit] = useState(false);
 
     const [dock, setDockState] = useState<SummaryDock>(() => {
@@ -123,7 +120,8 @@ function ProgressLeaderboardPageContent() {
     const nextRefreshAt = useRef(Date.now() + REFRESH_INTERVAL);
     const prevSteps = useRef<StepSnapshot | null>(null);
     const prevQadeem = useRef<QadeemSnapshot | null>(null);
-    const bannerSeq = useRef(0);
+    const bannerQueue = useRef<BannerQueueHandle | null>(null);
+    const prevBoard = useRef<Board | null>(null);
 
     const toast = useToast();
     const token = localStorage.getItem('sulam_token') || '';
@@ -209,28 +207,8 @@ function ProgressLeaderboardPageContent() {
     };
 
     const pushBanners = useCallback((incoming: Omit<Banner, 'id'>[]) => {
-        if (!incoming.length) return;
-        const withIds = incoming.map((b) => ({ ...b, id: `b${bannerSeq.current++}` }));
-        // Banners play one at a time, so cap the queue or a burst of
-        // confirmations would keep the board covered for minutes. The one on
-        // screen is kept; the oldest waiting ones drop out first.
-        setBanners((prev) => {
-            const next = [...prev, ...withIds];
-            if (next.length <= MAX_BANNERS) return next;
-            return [next[0], ...next.slice(-(MAX_BANNERS - 1))];
-        });
+        bannerQueue.current?.push(incoming);
     }, []);
-
-    // Show the head of the queue until it has finished arriving plus its hold,
-    // then move on to the next.
-    const currentBanner = banners[0] ?? null;
-    useEffect(() => {
-        if (!currentBanner || enteredBannerId !== currentBanner.id) return;
-        const t = setTimeout(() => {
-            setBanners((prev) => prev.filter((x) => x.id !== currentBanner.id));
-        }, BANNER_HOLD_MS);
-        return () => clearTimeout(t);
-    }, [currentBanner, enteredBannerId]);
 
     /** Diff this poll against the last one and announce what moved. */
     const detectChanges = useCallback((rows: StudentRow[]) => {
@@ -336,7 +314,12 @@ function ProgressLeaderboardPageContent() {
         [leaderboard],
     );
 
-    const board = useMemo(() => buildBoard(data, startMs), [data, startMs]);
+    // Unchanged cards keep their objects between polls, so only what moved re-renders.
+    const board = useMemo(() => {
+        const next = reuseUnchanged(prevBoard.current, buildBoard(data, startMs));
+        prevBoard.current = next;
+        return next;
+    }, [data, startMs]);
 
     const endTime = useMemo(() => {
         const ms = parseApiDate(leaderboard?.end_time);
@@ -376,7 +359,7 @@ function ProgressLeaderboardPageContent() {
 
     return (
         <Box h="100vh" display="flex" flexDirection="column" overflow="hidden" p={4} bg="#E8EAF1">
-            <ProgressBanner banner={currentBanner} onEntered={setEnteredBannerId} />
+            <BannerQueue ref={bannerQueue} />
 
             <Grid
                 templateColumns={['1fr auto 1fr', null, '1fr auto 1fr']}
